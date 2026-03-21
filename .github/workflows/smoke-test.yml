@@ -353,16 +353,16 @@ jobs:
       # ── CommandController — functional execution ──────────────────────────────
       - name: "[commands] POST /commands/execute → executes 'say' command"
         run: |
-          RESP=$(curl -sf -X POST \
+          RESP=$(curl -s -X POST \
             -H "Authorization: Bearer ${SMOKE_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d '{"capabilityId":"command.say","params":{"command":"say smoke-test-hello"}}' \
+            -d '{"command":"say smoke-test-hello"}' \
             "${API_BASE}/commands/execute")
           echo "$RESP"
           echo "$RESP" | python3 -c "
           import sys, json
           d = json.load(sys.stdin)
-          assert d.get('status') == 'success', f'Unexpected: {d}'
+          assert d.get('success') == True, f'Expected success=true, got: {d}'
           print('OK — command executed')
           "
 
