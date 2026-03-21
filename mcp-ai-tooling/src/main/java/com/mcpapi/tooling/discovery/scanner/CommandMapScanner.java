@@ -28,6 +28,25 @@ public class CommandMapScanner implements DiscoveryScanner {
     @Override public int priority() { return 10; }
     @Override public boolean isEnabled() { return enabled; }
 
+    /** Walk the class hierarchy to find the {@code knownCommands} field. */
+    @SuppressWarnings("unchecked")
+    private Map<String, Command> getKnownCommands(CommandMap commandMap) {
+        Class<?> clazz = commandMap.getClass();
+        while (clazz != null && clazz != Object.class) {
+            try {
+                java.lang.reflect.Field f = clazz.getDeclaredField("knownCommands");
+                f.setAccessible(true);
+                return (Map<String, Command>) f.get(commandMap);
+            } catch (NoSuchFieldException ignored) {
+                clazz = clazz.getSuperclass();
+            } catch (Exception e) {
+                logger.warning("[mcp-ai-tooling] CommandMapScanner: failed to read knownCommands: " + e.getMessage());
+                return null;
+            }
+        }
+        return null;
+    }
+
     @Override
     public CompletableFuture<List<Capability>> scan() {
         return CompletableFuture.supplyAsync(() -> {
@@ -39,10 +58,12 @@ public class CommandMapScanner implements DiscoveryScanner {
                     return caps;
                 }
 
-                @SuppressWarnings("unchecked")
-                Map<String, Command> knownCommands = ReflectionUtil.getField(
-                        commandMap, commandMap.getClass(), "knownCommands");
-                if (knownCommands == null) return caps;
+                Map<String, Command> knownCommands = getKnownCommands(commandMap);
+                if (knownCommands == null) {
+                    logger.warning("[mcp-ai-tooling] CommandMapScanner: knownCommands field not found on "
+                            + commandMap.getClass().getName());
+                    return caps;
+                }
 
                 Set<String> seen = new HashSet<>();
                 for (Map.Entry<String, Command> entry : knownCommands.entrySet()) {
