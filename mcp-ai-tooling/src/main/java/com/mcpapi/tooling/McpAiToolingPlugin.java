@@ -75,8 +75,8 @@ public class McpAiToolingPlugin extends JavaPlugin {
 
         try {
             // 1. Save default config and load ConfigManager
-            saveDefaultConfig();
             configManager = new ConfigManager(this);
+            configManager.load();
 
             // 2. Journal directory – written inside the default world folder
             //    so it travels with the world save and survives map resets.

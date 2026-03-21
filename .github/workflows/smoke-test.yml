@@ -70,11 +70,12 @@ jobs:
         run: ${{ env.MVN_CMD }} package -DskipTests --batch-mode
 
       # ── 5+6. Start Paper server and inject plugin via docker cp ─────────────
-      # In DinD, bind-mount paths (both -v /host/path and -v $(pwd)/path) refer
-      # to the Docker HOST filesystem, not the runner container. Since the runner
-      # is itself a container, its filesystem is invisible to the daemon.
-      # Solution: start mc first (no plugin volume), then docker cp the JAR and
-      # config directly into the running container before Paper fully boots.
+      # In DinD, bind-mount paths refer to the Docker HOST filesystem, not the
+      # runner container. docker cp works across the daemon socket and is
+      # path-independent.
+      # Strategy: start mc, wait for itzg to create /data/plugins, docker cp the
+      # JAR + config in, then restart the container so Paper boots with the
+      # plugin already in place.
       - name: Start Minecraft server
         run: |
           docker run -d \
@@ -93,10 +94,9 @@ jobs:
             -p 8190:8190 \
             itzg/minecraft-server:latest
 
-          # itzg startup takes a few seconds before /data/plugins exists.
-          # Poll until the plugins dir appears, then inject our files.
-          echo "Waiting for /data/plugins to be created by itzg..."
-          for i in $(seq 1 30); do
+          # Wait for itzg entrypoint to create /data/plugins
+          echo "Waiting for itzg to create /data/plugins..."
+          for i in $(seq 1 120); do
             if docker exec mc test -d /data/plugins 2>/dev/null; then
               echo "  /data/plugins ready after ${i}s"
               break
@@ -106,16 +106,18 @@ jobs:
 
           JAR=$(find mcp-ai-tooling/target -name "mcp-ai-tooling-*.jar" \
                      ! -name "*original*" | head -1)
-          echo "Copying JAR: $JAR"
+          echo "Injecting JAR: $(basename $JAR)"
           docker cp "$JAR" mc:/data/plugins/
-
-          echo "Copying config..."
           docker exec mc mkdir -p /data/plugins/mcp-ai-tooling
           docker cp mcp-ai-tooling/src/smoketest/config.yml \
                     mc:/data/plugins/mcp-ai-tooling/config.yml
 
-          echo "Plugin contents:"
+          echo "Plugin dir after injection:"
           docker exec mc ls -lh /data/plugins/
+
+          # Restart so Paper's plugin loader sees the JAR from the beginning
+          echo "Restarting mc to load plugin..."
+          docker restart mc
 
       # ── 7. Wait for plugin REST API ──────────────────────────────────────────
       - name: Wait for plugin REST API (ping)
