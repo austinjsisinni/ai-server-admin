@@ -67,12 +67,15 @@ public class CommandMapScanner implements DiscoveryScanner {
 
                 Set<String> seen = new HashSet<>();
                 for (Map.Entry<String, Command> entry : knownCommands.entrySet()) {
+                    try {
                     Command cmd = entry.getValue();
+                    if (cmd == null) continue;
                     String name = cmd.getName();
+                    if (name == null || name.isBlank()) continue;
                     if (!seen.add(name)) continue;
 
                     String pluginName = "server";
-                    if (cmd instanceof PluginCommand pc) {
+                    if (cmd instanceof PluginCommand pc && pc.getPlugin() != null) {
                         pluginName = pc.getPlugin().getName();
                     }
 
@@ -98,6 +101,9 @@ public class CommandMapScanner implements DiscoveryScanner {
                             .confidence("HIGH");
                     params.forEach(builder::parameter);
                     caps.add(builder.build());
+                    } catch (Exception entryEx) {
+                        // skip malformed command entries
+                    }
                 }
             } catch (Exception e) {
                 logger.warning("[mcp-ai-tooling] CommandMapScanner error: " + e.getMessage());
