@@ -56,12 +56,19 @@ public class CommandExecutor implements ActionExecutor {
 
         return dispatcher.runOnMain(() -> {
             try {
-                // Capture output via a custom CommandSender
+                // Try with output-capturing sender first; fall back to console sender
+                // (some vanilla commands like /say require CraftBukkit-internal interfaces)
                 CapturingCommandSender sender = new CapturingCommandSender();
-                boolean success = Bukkit.dispatchCommand(sender, finalCommand);
-                long duration = System.currentTimeMillis() - start;
-
-                String output = String.join("\n", sender.getOutput());
+                boolean success;
+                String output;
+                try {
+                    success = Bukkit.dispatchCommand(sender, finalCommand);
+                    output = String.join("\n", sender.getOutput());
+                } catch (Exception e) {
+                    logger.fine("[mcp-ai-tooling] Retrying command with console sender: " + e.getMessage());
+                    success = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), finalCommand);
+                    output = "";
+                }
                 Map<String, Object> data = new LinkedHashMap<>();
                 data.put("command", finalCommand);
                 data.put("success", success);
