@@ -72,18 +72,20 @@ jobs:
       # ── 5. Stage plugin volumes for Docker ──────────────────────────────────
       - name: Stage plugin volumes
         run: |
-          mkdir -p /tmp/mc-plugins
+          # Single plugins directory — JAR at the root, config in subdirectory.
+          # Using one volume mount avoids the second bind shadowing the first.
+          mkdir -p /tmp/mc-plugins/mcp-ai-tooling
+
           # Copy the shaded JAR only (exclude -original.jar)
           find mcp-ai-tooling/target -name "mcp-ai-tooling-*.jar" \
                ! -name "*original*" -exec cp {} /tmp/mc-plugins/ \;
           echo "Plugin JARs staged:"
           ls -lh /tmp/mc-plugins/
 
-          # Plugin config (becomes the plugin's data folder inside MC)
-          mkdir -p /tmp/mc-plugin-config
-          cp mcp-ai-tooling/src/smoketest/config.yml /tmp/mc-plugin-config/config.yml
+          # Plugin config lives inside its own subdirectory (plugin data folder)
+          cp mcp-ai-tooling/src/smoketest/config.yml /tmp/mc-plugins/mcp-ai-tooling/config.yml
           echo "Smoke config:"
-          cat /tmp/mc-plugin-config/config.yml
+          cat /tmp/mc-plugins/mcp-ai-tooling/config.yml
 
       # ── 6. Start Paper 1.20.4 server ────────────────────────────────────────
       - name: Start Minecraft server
@@ -103,7 +105,6 @@ jobs:
             -e VIEW_DISTANCE=4 \
             -p 8190:8190 \
             -v /tmp/mc-plugins:/data/plugins \
-            -v /tmp/mc-plugin-config:/data/plugins/mcp-ai-tooling \
             itzg/minecraft-server:latest
 
       # ── 7. Wait for plugin REST API ──────────────────────────────────────────
