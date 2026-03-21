@@ -1,0 +1,88 @@
+package com.mcpapi.tooling.discovery.scanner;
+
+import com.mcpapi.tooling.api.capability.*;
+import com.mcpapi.tooling.discovery.DiscoveryScanner;
+import com.mcpapi.tooling.util.ReflectionUtil;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandMap;
+import org.bukkit.command.PluginCommand;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Logger;
+
+/**
+ * Scans the Bukkit CommandMap for all registered commands.
+ */
+public class CommandMapScanner implements DiscoveryScanner {
+
+    private final boolean enabled;
+    private final Logger logger;
+
+    public CommandMapScanner(boolean enabled, Logger logger) {
+        this.enabled = enabled;
+        this.logger = logger;
+    }
+
+    @Override public String id() { return "command_map"; }
+    @Override public int priority() { return 10; }
+    @Override public boolean isEnabled() { return enabled; }
+
+    @Override
+    public CompletableFuture<List<Capability>> scan() {
+        return CompletableFuture.supplyAsync(() -> {
+            List<Capability> caps = new ArrayList<>();
+            try {
+                CommandMap commandMap = ReflectionUtil.getCommandMap();
+                if (commandMap == null) {
+                    logger.warning("[mcp-ai-tooling] CommandMapScanner: commandMap is null");
+                    return caps;
+                }
+
+                @SuppressWarnings("unchecked")
+                Map<String, Command> knownCommands = ReflectionUtil.getField(
+                        commandMap, commandMap.getClass(), "knownCommands");
+                if (knownCommands == null) return caps;
+
+                Set<String> seen = new HashSet<>();
+                for (Map.Entry<String, Command> entry : knownCommands.entrySet()) {
+                    Command cmd = entry.getValue();
+                    String name = cmd.getName();
+                    if (!seen.add(name)) continue;
+
+                    String pluginName = "server";
+                    if (cmd instanceof PluginCommand pc) {
+                        pluginName = pc.getPlugin().getName();
+                    }
+
+                    List<CapabilityParam> params = new ArrayList<>();
+                    params.add(CapabilityParam.required("command", "string",
+                            "Full command string (e.g. '" + name + "')"));
+                    String usage = cmd.getUsage();
+                    if (usage != null && !usage.isBlank()) {
+                        params.add(CapabilityParam.optional("args", "string",
+                                "Arguments: " + usage.replace("<command>", name), ""));
+                    }
+
+                    Capability.Builder builder = Capability.builder()
+                            .id("command." + name)
+                            .name(name)
+                            .description(cmd.getDescription() != null && !cmd.getDescription().isBlank()
+                                    ? cmd.getDescription() : "Bukkit command /" + name)
+                            .type(CapabilityType.COMMAND)
+                            .sourcePlugin(pluginName)
+                            .resultSchema(CapabilityResult.TEXT)
+                            .requiredPermission("mcp.command.execute")
+                            .readOnly(false)
+                            .confidence("HIGH");
+                    params.forEach(builder::parameter);
+                    caps.add(builder.build());
+                }
+            } catch (Exception e) {
+                logger.warning("[mcp-ai-tooling] CommandMapScanner error: " + e.getMessage());
+            }
+            logger.info("[mcp-ai-tooling] CommandMapScanner: found " + caps.size() + " commands");
+            return caps;
+        });
+    }
+}

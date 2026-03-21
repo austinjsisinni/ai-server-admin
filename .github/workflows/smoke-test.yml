@@ -1,0 +1,160 @@
+name: Smoke Test
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Runs a full stack smoke test:
+#   1. Build the shaded plugin JAR
+#   2. Start a Paper 1.20.4 server (itzg/docker-minecraft-server)
+#   3. Mount the JAR + a pre-baked smoke-test config
+#   4. Wait for /api/v1/ping to respond
+#   5. Assert key REST endpoints return correct status codes
+# ──────────────────────────────────────────────────────────────────────────────
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Smoke Test — Paper 1.20.4
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      # Public smoke-test token.  SHA-256 is already embedded in
+      # src/smoketest/config.yml so this MUST match.
+      SMOKE_TOKEN: smoke-test-secret
+      API_BASE: http://localhost:8190/api/v1
+
+    steps:
+      # ── 1. Checkout ─────────────────────────────────────────────────────────
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ── 2. Java 21 ──────────────────────────────────────────────────────────
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: maven
+
+      # ── 3. Unit + integration tests ─────────────────────────────────────────
+      - name: Run unit & integration tests
+        working-directory: mcp-ai-tooling
+        run: mvn clean test --batch-mode
+
+      # ── 4. Build shaded JAR (skip tests — already ran above) ────────────────
+      - name: Build plugin JAR
+        working-directory: mcp-ai-tooling
+        run: mvn package -DskipTests --batch-mode
+
+      # ── 5. Prepare plugin directory for Docker volume ────────────────────────
+      - name: Prepare plugin volume
+        run: |
+          mkdir -p /tmp/mc-plugins
+          # Copy the shaded JAR (exclude -original.jar)
+          cp mcp-ai-tooling/target/mcp-ai-tooling-*.jar /tmp/mc-plugins/ 2>/dev/null || true
+          ls -la /tmp/mc-plugins/
+
+          # Prepare the plugin config so it listens on 0.0.0.0 with a known token
+          mkdir -p /tmp/mc-plugin-config
+          cp mcp-ai-tooling/src/smoketest/config.yml /tmp/mc-plugin-config/config.yml
+
+      # ── 6. Start Paper 1.20.4 server ────────────────────────────────────────
+      - name: Start Minecraft server
+        run: |
+          docker run -d \
+            --name mc \
+            -e EULA=TRUE \
+            -e TYPE=PAPER \
+            -e VERSION=1.20.4 \
+            -e ONLINE_MODE=false \
+            -e MEMORY=1536M \
+            -e MAX_MEMORY=1536M \
+            -e JVM_OPTS="-XX:+UseG1GC -XX:MaxGCPauseMillis=50" \
+            -e ENABLE_ROLLING_LOGS=true \
+            -e DIFFICULTY=peaceful \
+            -e SPAWN_MONSTERS=false \
+            -e SPAWN_ANIMALS=false \
+            -e VIEW_DISTANCE=4 \
+            -p 8190:8190 \
+            -v /tmp/mc-plugins:/data/plugins \
+            -v /tmp/mc-plugin-config:/data/plugins/mcp-ai-tooling \
+            itzg/minecraft-server:latest
+
+      # ── 7. Wait for REST ping ────────────────────────────────────────────────
+      - name: Wait for plugin REST API
+        timeout-minutes: 5
+        run: |
+          echo "Waiting for Minecraft + plugin to start..."
+          until curl -sf "${API_BASE}/ping" > /dev/null 2>&1; do
+            echo "  ... not ready yet, retrying in 5s"
+            sleep 5
+          done
+          echo "Plugin REST API is up!"
+
+      # ── 8. Smoke assertions ──────────────────────────────────────────────────
+      - name: Assert ping returns pong
+        run: |
+          RESP=$(curl -sf "${API_BASE}/ping")
+          echo "Ping response: $RESP"
+          echo "$RESP" | grep -q '"pong"'
+
+      - name: Assert catalog requires auth (401 without token)
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" "${API_BASE}/catalog")
+          echo "No-auth catalog status: $CODE"
+          [ "$CODE" = "401" ]
+
+      - name: Assert catalog returns 200 with valid token
+        run: |
+          RESP=$(curl -sf \
+            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/catalog")
+          echo "Catalog response: $RESP"
+          echo "$RESP" | grep -q '"capabilities"'
+
+      - name: Assert server status returns 200
+        run: |
+          RESP=$(curl -sf \
+            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/server/status")
+          echo "Server status: $RESP"
+          echo "$RESP" | grep -q '"version"'
+
+      - name: Assert audit endpoint returns 200
+        run: |
+          RESP=$(curl -sf \
+            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/audit")
+          echo "Audit response: $RESP"
+          echo "$RESP" | grep -q '"entries"'
+
+      - name: Assert wrong token returns 401
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer totally-wrong-token" \
+            "${API_BASE}/catalog")
+          echo "Bad-token status: $CODE"
+          [ "$CODE" = "401" ]
+
+      - name: Assert catalog search returns 200 with results
+        run: |
+          RESP=$(curl -sf \
+            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/catalog/search?q=say")
+          echo "Search response: $RESP"
+          echo "$RESP" | grep -q '"results"'
+
+      # ── 9. Collect logs on failure ───────────────────────────────────────────
+      - name: Dump server logs on failure
+        if: failure()
+        run: docker logs mc || true
+
+      # ── 10. Stop and remove container ────────────────────────────────────────
+      - name: Stop Minecraft server
+        if: always()
+        run: docker stop mc && docker rm mc || true

@@ -1,0 +1,109 @@
+name: mcp-ai-tooling
+version: '${project.version}'
+main: com.mcpapi.tooling.McpAiToolingPlugin
+api-version: '1.20'
+load: POSTWORLD
+authors: [ mcp-ai-team ]
+description: AI-facing MCP tooling interface for Minecraft servers
+
+softdepend:
+  - Vault
+  - LuckPerms
+  - WorldGuard
+  - WorldEdit
+  - PlaceholderAPI
+  - Essentials
+  - Citizens
+  - MythicMobs
+
+commands:
+  mcptool:
+    description: Admin commands for mcp-ai-tooling
+    usage: /mcptool <reload|status|safemode|catalog|tokens|audit|rollback>
+    permission: mcp.admin
+
+permissions:
+  mcp.admin:
+    description: Full admin access to mcp-ai-tooling
+    default: op
+  mcp.action.*:
+    description: All agent actions
+    default: false
+  mcp.query.*:
+    description: All read-only queries
+    default: false
+  mcp.catalog.*:
+    description: Capability catalog access
+    default: false
+  mcp.catalog.list:
+    description: View capability catalog
+    default: false
+  mcp.catalog.describe:
+    description: View capability details
+    default: false
+  mcp.command.execute:
+    description: Execute server commands
+    default: false
+  mcp.query.world:
+    description: Query world state
+    default: false
+  mcp.query.players:
+    description: Query player data
+    default: false
+  mcp.query.entities:
+    description: Query entity data
+    default: false
+  mcp.mutate.*:
+    description: All mutations
+    default: false
+  mcp.mutate.blocks:
+    description: Place/remove blocks
+    default: false
+  mcp.mutate.entities:
+    description: Spawn/modify/remove entities
+    default: false
+  mcp.mutate.players:
+    description: Modify player state
+    default: false
+  mcp.mutate.dangerous:
+    description: Spawn dangerous entities (TNT, Wither, etc.)
+    default: false
+  mcp.event.subscribe:
+    description: Subscribe to events
+    default: false
+  mcp.task.schedule:
+    description: Schedule tasks
+    default: false
+  mcp.adapter.*:
+    description: All adapter actions
+    default: false
+  mcp.adapter.vault:
+    description: Vault adapter actions
+    default: false
+  mcp.adapter.worldguard:
+    description: WorldGuard adapter actions
+    default: false
+  mcp.adapter.luckperms:
+    description: LuckPerms adapter actions
+    default: false
+  mcp.adapter.worldedit:
+    description: WorldEdit adapter actions
+    default: false
+  mcp.adapter.placeholderapi:
+    description: PlaceholderAPI adapter actions
+    default: false
+  mcp.adapter.essentials:
+    description: Essentials adapter actions
+    default: false
+  mcp.adapter.citizens:
+    description: Citizens adapter actions
+    default: false
+  mcp.adapter.mythicmobs:
+    description: MythicMobs adapter actions
+    default: false
+  mcp.rollback.*:
+    description: Rollback operations
+    default: false
+  mcp.audit.query:
+    description: Query audit log
+    default: false

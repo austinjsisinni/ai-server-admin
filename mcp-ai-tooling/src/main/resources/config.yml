@@ -1,0 +1,111 @@
+# mcp-ai-tooling configuration
+# ─────────────────────────────
+
+general:
+  debug: false
+  locale: en_US
+
+transport:
+  rest:
+    enabled: true
+    host: "127.0.0.1"
+    port: 8190
+    cors-origins:
+      - "*"
+  sse:
+    enabled: true
+    max-connections: 20
+    heartbeat-interval-seconds: 30
+
+security:
+  tokens:
+    - id: "agent-1"
+      token-hash: "CHANGE_ME_SHA256_HASH_OF_YOUR_TOKEN"
+      permissions:
+        - "mcp.*"
+      rate-limit: 100
+    - id: "readonly-agent"
+      token-hash: "CHANGE_ME_SHA256_HASH_OF_READONLY_TOKEN"
+      permissions:
+        - "mcp.query.*"
+        - "mcp.catalog.*"
+      rate-limit: 50
+
+  safe-mode:
+    enabled: false
+    allowed-readonly-types:
+      - "QUERY"
+      - "EVENT"
+
+  command-filter:
+    blacklist:
+      - "stop"
+      - "restart"
+      - "op"
+      - "deop"
+      - "ban"
+      - "ban-ip"
+      - "whitelist"
+    whitelist: []
+
+  max-blocks-per-request: 1000
+  max-entities-per-request: 50
+
+discovery:
+  scanners:
+    command-map:
+      enabled: true
+      priority: 10
+    annotation:
+      enabled: true
+      priority: 20
+    service:
+      enabled: true
+      priority: 30
+    event:
+      enabled: true
+      priority: 40
+    reflection-fallback:
+      enabled: false
+      priority: 100
+  exclude-plugins: []
+  annotation-packages: []
+
+adapters:
+  vault:
+    enabled: true
+  luckperms:
+    enabled: true
+  worldguard:
+    enabled: true
+  worldedit:
+    enabled: true
+  placeholderapi:
+    enabled: true
+  essentials:
+    enabled: true
+  citizens:
+    enabled: false
+  mythicmobs:
+    enabled: false
+
+persistence:
+  # All state is kept in-memory and flushed to disk on shutdown.
+  # Set type: memory (the only supported mode).
+  type: memory
+
+  journal:
+    # The world whose folder will receive the journal files.
+    # Files are written to: <world-folder>/mcp-journal/
+    #   audit-YYYY-MM-DD.ndjson        — newline-delimited JSON audit log
+    #   snapshots-YYYY-MM-DD.json.gz   — gzip-compressed snapshot journal
+    world-name: "world"
+
+  audit:
+    enabled: true
+
+  rollback:
+    enabled: true
+    max-snapshots: 1000
+    max-blocks-per-snapshot: 10000
+

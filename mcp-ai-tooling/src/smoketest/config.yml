@@ -1,0 +1,85 @@
+# mcp-ai-tooling smoke-test configuration
+# Used by the GitHub Actions smoke-test workflow.
+# DO NOT use in production — token hash is public!
+
+general:
+  debug: true
+  locale: en_US
+
+transport:
+  rest:
+    enabled: true
+    host: "0.0.0.0"        # listen on all interfaces so Docker host can reach it
+    port: 8190
+    cors-origins:
+      - "*"
+  sse:
+    enabled: false          # SSE not needed for smoke tests
+
+security:
+  tokens:
+    # Token: smoke-test-secret
+    # SHA-256: 185c3248f2f9408d42eedc546522e61e80ff97fb4d451160359e13bb201d6691
+    - id: "smoke-agent"
+      token-hash: "185c3248f2f9408d42eedc546522e61e80ff97fb4d451160359e13bb201d6691"
+      permissions:
+        - "mcp.*"
+      rate-limit: 1000
+
+  safe-mode:
+    enabled: false
+
+  command-filter:
+    blacklist:
+      - "stop"
+      - "op"
+    whitelist: []
+
+persistence:
+  type: memory
+  journal:
+    world-name: "world"
+  audit:
+    enabled: true
+  rollback:
+    enabled: false
+    max-snapshots: 100
+    max-blocks-per-snapshot: 1000
+
+discovery:
+  scanners:
+    command-map:
+      enabled: true
+      priority: 10
+    annotation:
+      enabled: false
+      priority: 20
+    service:
+      enabled: false
+      priority: 30
+    event:
+      enabled: false
+      priority: 40
+    reflection-fallback:
+      enabled: false
+      priority: 100
+  exclude-plugins: []
+  annotation-packages: []
+
+adapters:
+  vault:
+    enabled: false
+  luckperms:
+    enabled: false
+  worldguard:
+    enabled: false
+  worldedit:
+    enabled: false
+  placeholderapi:
+    enabled: false
+  essentials:
+    enabled: false
+  citizens:
+    enabled: false
+  mythicmobs:
+    enabled: false

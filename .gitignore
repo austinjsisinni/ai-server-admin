@@ -1,0 +1,14 @@
+# Local act secrets — never commit
+.secrets
+
+# Maven
+mcp-ai-tooling/target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+Thumbs.db
+.DS_Store
