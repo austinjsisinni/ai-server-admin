@@ -154,7 +154,7 @@ jobs:
             -H "Authorization: Bearer ${SMOKE_TOKEN}" "${API_BASE}/health")
           echo "Health status: $CODE"; [ "$CODE" = "200" ]
 
-      - name: "[server] server/status → 200 + version, onlinePlayers, maxPlayers"
+      - name: "[server] server/status → 200 + version, online_players, max_players"
         run: |
           RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
             "${API_BASE}/server/status")
@@ -162,7 +162,7 @@ jobs:
           echo "$RESP" | python3 -c "
           import sys, json
           data = json.load(sys.stdin).get('data', {})
-          for f in ('version', 'onlinePlayers', 'maxPlayers'):
+          for f in ('version', 'online_players', 'max_players'):
               assert f in data, f'{f} missing from server/status: {data}'
           print('OK — version:', data['version'])
           "
