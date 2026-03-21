@@ -249,8 +249,9 @@ jobs:
           assert 'command.say' in ids, f'command.say not found. IDs: {ids[:20]}'
           cap = next(c for c in caps if c['id'] == 'command.say')
           assert cap.get('type') == 'COMMAND', f'Wrong type: {cap}'
-          assert isinstance(cap.get('params'), list) and len(cap['params']) > 0, \
-              f'Expected params list: {cap}'
+          params = cap.get('parameters', [])
+          assert isinstance(params, list) and len(params) > 0, \
+              f'Expected parameters list: {cap}'
           print('OK — command.say schema:', cap)
           "
 
