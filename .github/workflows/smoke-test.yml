@@ -69,31 +69,12 @@ jobs:
         working-directory: mcp-ai-tooling
         run: ${{ env.MVN_CMD }} package -DskipTests --batch-mode
 
-      # ── 5. Stage plugin volumes for Docker ──────────────────────────────────
-      - name: Stage plugin volumes
-        run: |
-          # Create a named volume and populate it via a temp container.
-          # Named volumes are managed by the Docker daemon so paths are
-          # consistent between the runner container and the mc container.
-          docker volume create mc-plugins
-
-          JAR=$(find mcp-ai-tooling/target -name "mcp-ai-tooling-*.jar" \
-                     ! -name "*original*" | head -1)
-          echo "Found JAR: $JAR ($(du -sh "$JAR" | cut -f1))"
-
-          # Use an alpine container to copy files into the volume
-          docker run --rm \
-            -v mc-plugins:/plugins \
-            -v "$(pwd)/mcp-ai-tooling/target:/src-jar:ro" \
-            -v "$(pwd)/mcp-ai-tooling/src/smoketest:/src-cfg:ro" \
-            alpine sh -c "
-              cp /src-jar/$(basename $JAR) /plugins/
-              mkdir -p /plugins/mcp-ai-tooling
-              cp /src-cfg/config.yml /plugins/mcp-ai-tooling/config.yml
-              echo 'Volume contents:'; ls -lh /plugins/; ls -lh /plugins/mcp-ai-tooling/
-            "
-
-      # ── 6. Start Paper 1.20.4 server ────────────────────────────────────────
+      # ── 5+6. Start Paper server and inject plugin via docker cp ─────────────
+      # In DinD, bind-mount paths (both -v /host/path and -v $(pwd)/path) refer
+      # to the Docker HOST filesystem, not the runner container. Since the runner
+      # is itself a container, its filesystem is invisible to the daemon.
+      # Solution: start mc first (no plugin volume), then docker cp the JAR and
+      # config directly into the running container before Paper fully boots.
       - name: Start Minecraft server
         run: |
           docker run -d \
@@ -110,8 +91,31 @@ jobs:
             -e SPAWN_ANIMALS=false \
             -e VIEW_DISTANCE=4 \
             -p 8190:8190 \
-            -v mc-plugins:/data/plugins \
             itzg/minecraft-server:latest
+
+          # itzg startup takes a few seconds before /data/plugins exists.
+          # Poll until the plugins dir appears, then inject our files.
+          echo "Waiting for /data/plugins to be created by itzg..."
+          for i in $(seq 1 30); do
+            if docker exec mc test -d /data/plugins 2>/dev/null; then
+              echo "  /data/plugins ready after ${i}s"
+              break
+            fi
+            sleep 1
+          done
+
+          JAR=$(find mcp-ai-tooling/target -name "mcp-ai-tooling-*.jar" \
+                     ! -name "*original*" | head -1)
+          echo "Copying JAR: $JAR"
+          docker cp "$JAR" mc:/data/plugins/
+
+          echo "Copying config..."
+          docker exec mc mkdir -p /data/plugins/mcp-ai-tooling
+          docker cp mcp-ai-tooling/src/smoketest/config.yml \
+                    mc:/data/plugins/mcp-ai-tooling/config.yml
+
+          echo "Plugin contents:"
+          docker exec mc ls -lh /data/plugins/
 
       # ── 7. Wait for plugin REST API ──────────────────────────────────────────
       - name: Wait for plugin REST API (ping)
@@ -365,6 +369,4 @@ jobs:
       # ── 10. Cleanup ──────────────────────────────────────────────────────────
       - name: Stop and remove Minecraft server
         if: always()
-        run: |
-          docker stop mc && docker rm mc || true
-          docker volume rm mc-plugins || true
+        run: docker stop mc && docker rm mc || true
