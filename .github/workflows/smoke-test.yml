@@ -129,6 +129,8 @@ jobs:
             sleep 5
           done
           echo "REST API is up!"
+          # Extra pause so the async initial catalog scan (triggered 1s after enable) completes
+          sleep 5
 
       # ═══════════════════════════════════════════════════════════════════════
       # SMOKE ASSERTIONS

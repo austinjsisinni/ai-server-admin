@@ -185,10 +185,12 @@ public class McpAiToolingPlugin extends JavaPlugin {
                     McpToolingAPI.class, apiImpl, this, ServicePriority.Normal
             );
 
-            // 20. Trigger initial full scan
-            discoveryEngine.fullScan().thenAccept(count ->
+            // 20. Trigger initial full scan after a short delay so the server
+            //     has finished registering all Bukkit/Paper/vanilla commands.
+            getServer().getScheduler().runTaskLater(this, () ->
+                discoveryEngine.fullScan().thenAccept(count ->
                     log.info("[mcp-ai-tooling] Initial scan complete: " + count + " capabilities")
-            );
+                ), 20L);  // 20 ticks = 1 second
 
             log.info("=== mcp-ai-tooling enabled on port " + configManager.getRestPort() + " ===");
 
