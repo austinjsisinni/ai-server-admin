@@ -72,20 +72,26 @@ jobs:
       # ── 5. Stage plugin volumes for Docker ──────────────────────────────────
       - name: Stage plugin volumes
         run: |
-          # Single plugins directory — JAR at the root, config in subdirectory.
-          # Using one volume mount avoids the second bind shadowing the first.
-          mkdir -p /tmp/mc-plugins/mcp-ai-tooling
+          # Create a named volume and populate it via a temp container.
+          # Named volumes are managed by the Docker daemon so paths are
+          # consistent between the runner container and the mc container.
+          docker volume create mc-plugins
 
-          # Copy the shaded JAR only (exclude -original.jar)
-          find mcp-ai-tooling/target -name "mcp-ai-tooling-*.jar" \
-               ! -name "*original*" -exec cp {} /tmp/mc-plugins/ \;
-          echo "Plugin JARs staged:"
-          ls -lh /tmp/mc-plugins/
+          JAR=$(find mcp-ai-tooling/target -name "mcp-ai-tooling-*.jar" \
+                     ! -name "*original*" | head -1)
+          echo "Found JAR: $JAR ($(du -sh "$JAR" | cut -f1))"
 
-          # Plugin config lives inside its own subdirectory (plugin data folder)
-          cp mcp-ai-tooling/src/smoketest/config.yml /tmp/mc-plugins/mcp-ai-tooling/config.yml
-          echo "Smoke config:"
-          cat /tmp/mc-plugins/mcp-ai-tooling/config.yml
+          # Use an alpine container to copy files into the volume
+          docker run --rm \
+            -v mc-plugins:/plugins \
+            -v "$(pwd)/mcp-ai-tooling/target:/src-jar:ro" \
+            -v "$(pwd)/mcp-ai-tooling/src/smoketest:/src-cfg:ro" \
+            alpine sh -c "
+              cp /src-jar/$(basename $JAR) /plugins/
+              mkdir -p /plugins/mcp-ai-tooling
+              cp /src-cfg/config.yml /plugins/mcp-ai-tooling/config.yml
+              echo 'Volume contents:'; ls -lh /plugins/; ls -lh /plugins/mcp-ai-tooling/
+            "
 
       # ── 6. Start Paper 1.20.4 server ────────────────────────────────────────
       - name: Start Minecraft server
@@ -104,7 +110,7 @@ jobs:
             -e SPAWN_ANIMALS=false \
             -e VIEW_DISTANCE=4 \
             -p 8190:8190 \
-            -v /tmp/mc-plugins:/data/plugins \
+            -v mc-plugins:/data/plugins \
             itzg/minecraft-server:latest
 
       # ── 7. Wait for plugin REST API ──────────────────────────────────────────
@@ -359,4 +365,6 @@ jobs:
       # ── 10. Cleanup ──────────────────────────────────────────────────────────
       - name: Stop and remove Minecraft server
         if: always()
-        run: docker stop mc && docker rm mc || true
+        run: |
+          docker stop mc && docker rm mc || true
+          docker volume rm mc-plugins || true
