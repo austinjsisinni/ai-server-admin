@@ -60,6 +60,14 @@ if (Get-Command gh -ErrorAction SilentlyContinue) {
     }
 }
 
+# ── Docker Desktop Linux engine ───────────────────────────────────────────────
+# act must talk to Docker Desktop's Linux engine (not the Windows default pipe)
+# so that /var/run/docker.sock is mounted as a real Unix socket inside the
+# runner container, enabling docker-in-docker (DinD) to work.
+$linuxPipe = "npipe:////./pipe/dockerDesktopLinuxEngine"
+$env:DOCKER_HOST = $linuxPipe
+Write-Host "  DOCKER_HOST set to Linux engine: $linuxPipe" -ForegroundColor DarkGray
+
 # ── Build act args ────────────────────────────────────────────────────────────
 # Core flags are in ~/.actrc — only add run-specific overrides here.
 $actArgs = @("-W", ".github/workflows/smoke-test.yml")
@@ -82,4 +90,5 @@ try {
     }
 } finally {
     Pop-Location
+    $env:DOCKER_HOST = $null  # restore default
 }
