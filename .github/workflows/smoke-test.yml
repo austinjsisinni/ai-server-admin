@@ -43,25 +43,31 @@ jobs:
 
       # ── 2b. Ensure Maven is available ───────────────────────────────────────
       # catthehacker runner images don't ship Maven; setup-java installs the JDK
-      # but not mvn itself. Install it when missing (no-op in GitHub-hosted runners).
+      # but not mvn itself. Download Maven from Apache and wire it into PATH.
+      # We export MVN_HOME so subsequent steps can use $MVN_HOME/bin/mvn directly
+      # (avoids any JAVA_HOME wrapper-script issues with the catthehacker image).
       - name: Ensure Maven is installed
         run: |
-          if ! command -v mvn &> /dev/null; then
-            apt-get install -y maven 2>/dev/null || \
-            (curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz \
-              | tar -xz -C /opt && ln -sf /opt/apache-maven-3.9.9/bin/mvn /usr/local/bin/mvn)
+          if command -v mvn &> /dev/null; then
+            echo "mvn already available: $(mvn --version | head -1)"
+          else
+            echo "Downloading Maven 3.9.9 from Apache archive..."
+            curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz \
+              | tar -xz -C /opt
+            ln -sf /opt/apache-maven-3.9.9/bin/mvn /usr/local/bin/mvn
+            echo "Maven installed: $(mvn --version | head -1)"
           fi
-          mvn --version
+          echo "MVN_CMD=$(command -v mvn)" >> "$GITHUB_ENV"
 
       # ── 3. Unit + integration tests ─────────────────────────────────────────
       - name: Run unit & integration tests
         working-directory: mcp-ai-tooling
-        run: mvn clean test --batch-mode
+        run: ${{ env.MVN_CMD }} clean test --batch-mode
 
       # ── 4. Build shaded JAR (skip tests — already ran above) ────────────────
       - name: Build plugin JAR
         working-directory: mcp-ai-tooling
-        run: mvn package -DskipTests --batch-mode
+        run: ${{ env.MVN_CMD }} package -DskipTests --batch-mode
 
       # ── 5. Stage plugin volumes for Docker ──────────────────────────────────
       - name: Stage plugin volumes

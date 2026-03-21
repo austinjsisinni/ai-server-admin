@@ -81,7 +81,29 @@ public class CommandMapScanner implements DiscoveryScanner {
             } catch (Exception e) {
                 logger.warning("[mcp-ai-tooling] CommandMapScanner error: " + e.getMessage());
             }
+
+            // Log a summary line plus the full sorted list at FINE so it's visible
+            // in the server log at default INFO level (summary) and debug logs (detail).
             logger.info("[mcp-ai-tooling] CommandMapScanner: found " + caps.size() + " commands");
+
+            // Build a grouped breakdown: plugin → [commands…]
+            Map<String, List<String>> byPlugin = new TreeMap<>();
+            for (Capability cap : caps) {
+                byPlugin
+                    .computeIfAbsent(cap.getSourcePlugin(), k -> new ArrayList<>())
+                    .add(cap.getName());
+            }
+            StringBuilder sb = new StringBuilder("[mcp-ai-tooling] Discovered commands by source:\n");
+            for (Map.Entry<String, List<String>> entry : byPlugin.entrySet()) {
+                List<String> names = entry.getValue();
+                Collections.sort(names);
+                sb.append("  [").append(entry.getKey()).append("] (")
+                  .append(names.size()).append("): ")
+                  .append(String.join(", ", names))
+                  .append('\n');
+            }
+            logger.info(sb.toString().stripTrailing());
+
             return caps;
         });
     }
