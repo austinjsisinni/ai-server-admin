@@ -1,12 +1,12 @@
 name: Smoke Test
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Runs a full stack smoke test:
-#   1. Build the shaded plugin JAR
-#   2. Start a Paper 1.20.4 server (itzg/docker-minecraft-server)
-#   3. Mount the JAR + a pre-baked smoke-test config
+# Full-stack smoke test pipeline:
+#   1. Unit + integration tests (73 tests) — gate before touching Docker
+#   2. Build shaded plugin JAR
+#   3. Start Paper 1.20.4 server (itzg/docker-minecraft-server) with plugin
 #   4. Wait for /api/v1/ping to respond
-#   5. Assert key REST endpoints return correct status codes
+#   5. Assert all public controllers and tool discovery are working correctly
 # ──────────────────────────────────────────────────────────────────────────────
 
 on:
@@ -20,11 +20,11 @@ jobs:
   smoke:
     name: Smoke Test — Paper 1.20.4
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     env:
-      # Public smoke-test token.  SHA-256 is already embedded in
-      # src/smoketest/config.yml so this MUST match.
+      # Plain-text token. The plugin hashes it internally and compares to
+      # the SHA-256 stored in src/smoketest/config.yml.
       SMOKE_TOKEN: smoke-test-secret
       API_BASE: http://localhost:8190/api/v1
 
@@ -41,6 +41,18 @@ jobs:
           distribution: 'temurin'
           cache: maven
 
+      # ── 2b. Ensure Maven is available ───────────────────────────────────────
+      # catthehacker runner images don't ship Maven; setup-java installs the JDK
+      # but not mvn itself. Install it when missing (no-op in GitHub-hosted runners).
+      - name: Ensure Maven is installed
+        run: |
+          if ! command -v mvn &> /dev/null; then
+            apt-get install -y maven 2>/dev/null || \
+            (curl -fsSL https://archive.apache.org/dist/maven/maven-3/3.9.9/binaries/apache-maven-3.9.9-bin.tar.gz \
+              | tar -xz -C /opt && ln -sf /opt/apache-maven-3.9.9/bin/mvn /usr/local/bin/mvn)
+          fi
+          mvn --version
+
       # ── 3. Unit + integration tests ─────────────────────────────────────────
       - name: Run unit & integration tests
         working-directory: mcp-ai-tooling
@@ -51,17 +63,21 @@ jobs:
         working-directory: mcp-ai-tooling
         run: mvn package -DskipTests --batch-mode
 
-      # ── 5. Prepare plugin directory for Docker volume ────────────────────────
-      - name: Prepare plugin volume
+      # ── 5. Stage plugin volumes for Docker ──────────────────────────────────
+      - name: Stage plugin volumes
         run: |
           mkdir -p /tmp/mc-plugins
-          # Copy the shaded JAR (exclude -original.jar)
-          cp mcp-ai-tooling/target/mcp-ai-tooling-*.jar /tmp/mc-plugins/ 2>/dev/null || true
-          ls -la /tmp/mc-plugins/
+          # Copy the shaded JAR only (exclude -original.jar)
+          find mcp-ai-tooling/target -name "mcp-ai-tooling-*.jar" \
+               ! -name "*original*" -exec cp {} /tmp/mc-plugins/ \;
+          echo "Plugin JARs staged:"
+          ls -lh /tmp/mc-plugins/
 
-          # Prepare the plugin config so it listens on 0.0.0.0 with a known token
+          # Plugin config (becomes the plugin's data folder inside MC)
           mkdir -p /tmp/mc-plugin-config
           cp mcp-ai-tooling/src/smoketest/config.yml /tmp/mc-plugin-config/config.yml
+          echo "Smoke config:"
+          cat /tmp/mc-plugin-config/config.yml
 
       # ── 6. Start Paper 1.20.4 server ────────────────────────────────────────
       - name: Start Minecraft server
@@ -75,7 +91,6 @@ jobs:
             -e MEMORY=1536M \
             -e MAX_MEMORY=1536M \
             -e JVM_OPTS="-XX:+UseG1GC -XX:MaxGCPauseMillis=50" \
-            -e ENABLE_ROLLING_LOGS=true \
             -e DIFFICULTY=peaceful \
             -e SPAWN_MONSTERS=false \
             -e SPAWN_ANIMALS=false \
@@ -85,76 +100,256 @@ jobs:
             -v /tmp/mc-plugin-config:/data/plugins/mcp-ai-tooling \
             itzg/minecraft-server:latest
 
-      # ── 7. Wait for REST ping ────────────────────────────────────────────────
-      - name: Wait for plugin REST API
-        timeout-minutes: 5
+      # ── 7. Wait for plugin REST API ──────────────────────────────────────────
+      - name: Wait for plugin REST API (ping)
+        timeout-minutes: 8
         run: |
-          echo "Waiting for Minecraft + plugin to start..."
-          until curl -sf "${API_BASE}/ping" > /dev/null 2>&1; do
-            echo "  ... not ready yet, retrying in 5s"
+          echo "Waiting for Paper + mcp-ai-tooling to start..."
+          until curl -sf "${API_BASE}/ping" >/dev/null 2>&1; do
+            echo "  not ready — retrying in 5s"
             sleep 5
           done
-          echo "Plugin REST API is up!"
+          echo "REST API is up!"
 
-      # ── 8. Smoke assertions ──────────────────────────────────────────────────
-      - name: Assert ping returns pong
+      # ═══════════════════════════════════════════════════════════════════════
+      # SMOKE ASSERTIONS
+      # Grouped by controller. Each step is independent so failures are clearly
+      # attributed to the right endpoint/feature. JSON validated with python3.
+      # ═══════════════════════════════════════════════════════════════════════
+
+      # ── ServerController ─────────────────────────────────────────────────────
+      - name: "[server] ping → 200 + pong field"
         run: |
           RESP=$(curl -sf "${API_BASE}/ping")
-          echo "Ping response: $RESP"
-          echo "$RESP" | grep -q '"pong"'
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          d = json.load(sys.stdin)
+          assert d.get('data',{}).get('pong') == True, f'pong missing: {d}'
+          print('OK')
+          "
 
-      - name: Assert catalog requires auth (401 without token)
-        run: |
-          CODE=$(curl -s -o /dev/null -w "%{http_code}" "${API_BASE}/catalog")
-          echo "No-auth catalog status: $CODE"
-          [ "$CODE" = "401" ]
-
-      - name: Assert catalog returns 200 with valid token
-        run: |
-          RESP=$(curl -sf \
-            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
-            "${API_BASE}/catalog")
-          echo "Catalog response: $RESP"
-          echo "$RESP" | grep -q '"capabilities"'
-
-      - name: Assert server status returns 200
-        run: |
-          RESP=$(curl -sf \
-            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
-            "${API_BASE}/server/status")
-          echo "Server status: $RESP"
-          echo "$RESP" | grep -q '"version"'
-
-      - name: Assert audit endpoint returns 200
-        run: |
-          RESP=$(curl -sf \
-            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
-            "${API_BASE}/audit")
-          echo "Audit response: $RESP"
-          echo "$RESP" | grep -q '"entries"'
-
-      - name: Assert wrong token returns 401
+      - name: "[server] health → 200"
         run: |
           CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-            -H "Authorization: Bearer totally-wrong-token" \
-            "${API_BASE}/catalog")
-          echo "Bad-token status: $CODE"
-          [ "$CODE" = "401" ]
+            -H "Authorization: Bearer ${SMOKE_TOKEN}" "${API_BASE}/health")
+          echo "Health status: $CODE"; [ "$CODE" = "200" ]
 
-      - name: Assert catalog search returns 200 with results
+      - name: "[server] server/status → 200 + version, onlinePlayers, maxPlayers"
         run: |
-          RESP=$(curl -sf \
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/server/status")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          for f in ('version', 'onlinePlayers', 'maxPlayers'):
+              assert f in data, f'{f} missing from server/status: {data}'
+          print('OK — version:', data['version'])
+          "
+
+      - name: "[server] server/players → 200 + players array"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/server/players")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          assert isinstance(data.get('players'), list), f'players missing/wrong type: {data}'
+          print('OK — online:', len(data['players']))
+          "
+
+      - name: "[server] server/plugins → 200 + mcp-ai-tooling appears"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/server/plugins")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          plugins = json.load(sys.stdin).get('data', {}).get('plugins', [])
+          names = [p['name'].lower() for p in plugins]
+          assert any('mcp' in n or 'tooling' in n for n in names), \
+              f'mcp-ai-tooling not in plugin list: {names}'
+          print('OK — plugins:', names)
+          "
+
+      # ── Auth guard (applies to all protected endpoints) ──────────────────────
+      - name: "[auth] no Authorization header → 401"
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" "${API_BASE}/catalog")
+          echo "No-auth status: $CODE"; [ "$CODE" = "401" ]
+
+      - name: "[auth] wrong token → 401"
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer totally-wrong-token" "${API_BASE}/catalog")
+          echo "Bad-token status: $CODE"; [ "$CODE" = "401" ]
+
+      # ── CatalogController — tool discovery ───────────────────────────────────
+      - name: "[catalog] GET /catalog → 200 + capabilities array with count"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/catalog")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          caps = data.get('capabilities', [])
+          assert isinstance(caps, list) and data.get('count') == len(caps), \
+              f'count mismatch or missing: {data}'
+          assert 'catalogVersion' in data, 'catalogVersion missing'
+          print(f'OK — {len(caps)} capabilities, v{data[\"catalogVersion\"]}')
+          "
+
+      - name: "[catalog] tool discovery — CommandMapScanner found ≥10 Bukkit commands"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/catalog")
+          echo "$RESP" | python3 -c "
+          import sys, json
+          caps = json.load(sys.stdin).get('data', {}).get('capabilities', [])
+          total = len(caps)
+          cmd_caps = [c for c in caps if c.get('type') == 'COMMAND']
+          assert total >= 10, \
+              f'Expected >=10 discovered tools, got {total}. Discovery pipeline may be broken.'
+          assert len(cmd_caps) >= 5, \
+              f'Expected >=5 COMMAND capabilities, got {len(cmd_caps)}'
+          print(f'OK — {total} total, {len(cmd_caps)} COMMAND type')
+          print('Sample IDs:', [c[\"id\"] for c in caps[:10]])
+          "
+
+      - name: "[catalog] tool discovery — command.say is registered with correct schema"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/catalog")
+          echo "$RESP" | python3 -c "
+          import sys, json
+          caps = json.load(sys.stdin).get('data', {}).get('capabilities', [])
+          ids = [c['id'] for c in caps]
+          assert 'command.say' in ids, f'command.say not found. IDs: {ids[:20]}'
+          cap = next(c for c in caps if c['id'] == 'command.say')
+          assert cap.get('type') == 'COMMAND', f'Wrong type: {cap}'
+          assert isinstance(cap.get('params'), list) and len(cap['params']) > 0, \
+              f'Expected params list: {cap}'
+          print('OK — command.say schema:', cap)
+          "
+
+      - name: "[catalog] GET /catalog/{id} → 200 for command.say"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/catalog/command.say")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          assert data.get('id') == 'command.say', f'Wrong id: {data}'
+          assert data.get('type') == 'COMMAND', f'Wrong type: {data}'
+          print('OK —', data['id'])
+          "
+
+      - name: "[catalog] GET /catalog/{id} → 404 for unknown capability"
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" \
             -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/catalog/does.not.exist")
+          echo "Unknown id status: $CODE"; [ "$CODE" = "404" ]
+
+      - name: "[catalog] search → 200 + results for query 'say'"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
             "${API_BASE}/catalog/search?q=say")
-          echo "Search response: $RESP"
-          echo "$RESP" | grep -q '"results"'
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          results = data.get('results', [])
+          assert data.get('query') == 'say', f'query echo wrong: {data}'
+          assert len(results) > 0, 'search for \"say\" returned empty results'
+          print(f'OK — {len(results)} results')
+          "
+
+      - name: "[catalog] search → 400 when q param missing"
+        run: |
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/catalog/search")
+          echo "Missing-q status: $CODE"; [ "$CODE" = "400" ]
+
+      # ── AuditController ──────────────────────────────────────────────────────
+      - name: "[audit] GET /audit → 200 + entries array"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/audit")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          assert isinstance(data.get('entries'), list), f'entries missing: {data}'
+          print(f'OK — {len(data[\"entries\"])} audit entries')
+          "
+
+      # ── TaskController ───────────────────────────────────────────────────────
+      - name: "[tasks] GET /tasks → 200 + tasks array"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/tasks")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          assert isinstance(data.get('tasks'), list), f'tasks missing: {data}'
+          print(f'OK — {len(data[\"tasks\"])} tasks')
+          "
+
+      # ── AdapterController ────────────────────────────────────────────────────
+      - name: "[adapters] GET /adapters → 200 + adapters array"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/adapters")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          assert isinstance(data.get('adapters'), list), f'adapters missing: {data}'
+          print(f'OK — {len(data[\"adapters\"])} adapters')
+          "
+
+      # ── RollbackController ───────────────────────────────────────────────────
+      - name: "[rollback] GET /rollback/snapshots → 200 + snapshots array"
+        run: |
+          RESP=$(curl -sf -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            "${API_BASE}/rollback/snapshots")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          data = json.load(sys.stdin).get('data', {})
+          assert isinstance(data.get('snapshots'), list), f'snapshots missing: {data}'
+          print(f'OK — {len(data[\"snapshots\"])} snapshots')
+          "
+
+      # ── CommandController — functional execution ──────────────────────────────
+      - name: "[commands] POST /commands/execute → executes 'say' command"
+        run: |
+          RESP=$(curl -sf -X POST \
+            -H "Authorization: Bearer ${SMOKE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{"capabilityId":"command.say","params":{"command":"say smoke-test-hello"}}' \
+            "${API_BASE}/commands/execute")
+          echo "$RESP"
+          echo "$RESP" | python3 -c "
+          import sys, json
+          d = json.load(sys.stdin)
+          assert d.get('status') == 'success', f'Unexpected: {d}'
+          print('OK — command executed')
+          "
 
       # ── 9. Collect logs on failure ───────────────────────────────────────────
       - name: Dump server logs on failure
         if: failure()
-        run: docker logs mc || true
+        run: docker logs mc 2>&1 | tail -200 || true
 
-      # ── 10. Stop and remove container ────────────────────────────────────────
-      - name: Stop Minecraft server
+      # ── 10. Cleanup ──────────────────────────────────────────────────────────
+      - name: Stop and remove Minecraft server
         if: always()
         run: docker stop mc && docker rm mc || true
