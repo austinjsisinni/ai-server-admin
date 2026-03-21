@@ -58,7 +58,7 @@ public class CommandController {
         }
 
         ExecutionContext execCtx = ExecutionContext.of(agent);
-        gateway.execute(execCtx, cap, body).thenAccept(result -> {
+        ctx.future(() -> gateway.execute(execCtx, cap, body).thenApply(result -> {
             if (result.isSuccess()) {
                 ctx.json(JsonUtil.successResponse(result.getData(),
                         execCtx.requestId(), result.getDurationMs()));
@@ -67,10 +67,11 @@ public class CommandController {
                         result.getErrorCode() != null ? result.getErrorCode() : "EXEC_FAILED",
                         result.getMessage(), null, execCtx.requestId()));
             }
+            return null;
         }).exceptionally(t -> {
             ctx.status(500).json(JsonUtil.errorResponse("INTERNAL_ERROR",
                     t.getMessage(), null, UUID.randomUUID().toString()));
             return null;
-        });
+        }));
     }
 }
