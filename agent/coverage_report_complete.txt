@@ -1,0 +1,26 @@
+Task: Run pytest coverage report
+Status: COMPLETE
+Date: 03/22/2026 10:59:57
+
+Results:
+- 159 tests passed in 5.86s
+- Total coverage: 74.76%
+- Threshold (fail_under): 85%
+- Result: FAILED (exit code 1)
+
+Files at 0% coverage:
+  src\client\mcp_client.py
+  src\loops\loop_manager.py
+  src\main.py
+  src\reason\llm_engine.py
+  src\reason\tool_registry.py
+
+Other files below 85%:
+  src\loops\memory_loop.py        60%
+  src\loops\admin_loop.py         74%
+  src\loops\moderation_loop.py    75%
+  src\loops\verify_loop.py        75%
+  src\policy\escalation.py        75%
+  src\act\action_executor.py      79%
+  src\client\response_parser.py   82%
+  src\loops\recovery_loop.py      83%

@@ -7,6 +7,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.weather.WeatherChangeEvent;
@@ -48,6 +49,20 @@ public class BukkitEventRelay implements Listener {
                 "uuid", event.getPlayer().getUniqueId().toString()
         );
         executor.onEvent("PlayerQuitEvent", data);
+    }
+
+    @SuppressWarnings("deprecation")
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlayerChat(AsyncPlayerChatEvent event) {
+        if (!executor.isSubscribed("PlayerChatEvent")) return;
+        Map<String, Object> data = new LinkedHashMap<>();
+        Map<String, Object> playerData = new LinkedHashMap<>();
+        playerData.put("uuid", event.getPlayer().getUniqueId().toString());
+        playerData.put("name", event.getPlayer().getName());
+        data.put("player", playerData);
+        data.put("message", event.getMessage());
+        data.put("format", event.getFormat());
+        executor.onEvent("PlayerChatEvent", data);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

@@ -11,6 +11,26 @@
 
     <name>mcp-ai-tooling</name>
     <description>AI-facing MCP tooling interface for Minecraft servers</description>
+    <url>https://github.com/YOUR_USERNAME/ai-server-admin</url>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/licenses/MIT</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <scm>
+        <url>https://github.com/YOUR_USERNAME/ai-server-admin</url>
+        <connection>scm:git:git://github.com/YOUR_USERNAME/ai-server-admin.git</connection>
+        <developerConnection>scm:git:ssh://github.com/YOUR_USERNAME/ai-server-admin.git</developerConnection>
+    </scm>
+
+    <issueManagement>
+        <system>GitHub Issues</system>
+        <url>https://github.com/YOUR_USERNAME/ai-server-admin/issues</url>
+    </issueManagement>
 
     <properties>
         <java.version>17</java.version>

@@ -1,0 +1,1 @@
+time="2026-03-21T17:13:52-04:00" level=info msg="Using docker host 'npipe:////./pipe/dockerDesktopLinuxEngine', and daemon socket '/var/run/docker.sock'"

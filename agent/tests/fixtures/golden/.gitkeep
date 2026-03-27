@@ -1,0 +1,2 @@
+# Golden snapshots for LLM prompt regression tests.
+# Files in this directory are compared byte-for-byte by pytest-snapshot.

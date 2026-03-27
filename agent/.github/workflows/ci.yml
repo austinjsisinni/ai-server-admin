@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests with coverage
+        run: |
+          python -m pytest tests/ \
+            --cov=src \
+            --cov-report=xml \
+            --cov-report=term-missing \
+            --cov-report=json \
+            -q
+
+      - name: Post coverage summary to job
+        run: |
+          python - <<'EOF'
+          import json, pathlib
+          data = json.loads(pathlib.Path("coverage.json").read_text())
+          pct = data["totals"]["percent_covered_display"]
+          covered = data["totals"]["covered_lines"]
+          total = data["totals"]["num_statements"]
+          summary = f"## Coverage Report\n\n**{pct}%** ({covered} / {total} lines)\n\n"
+          summary += "| File | Coverage |\n|---|---|\n"
+          for fname, info in sorted(data["files"].items()):
+              fpct = info["summary"]["percent_covered_display"]
+              short = fname.replace("src/", "")
+              summary += f"| `{short}` | {fpct}% |\n"
+          with open("$GITHUB_STEP_SUMMARY", "a") as f:
+              f.write(summary)
+          EOF
+
+      # Optional: upload XML as an artifact so you can download it locally
+      - name: Upload coverage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage.xml

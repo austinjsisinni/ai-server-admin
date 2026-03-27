@@ -89,6 +89,21 @@ adapters:
   mythicmobs:
     enabled: false
 
+agent-service:
+  # When enabled, the plugin will automatically start the Python agent
+  # process after MCP endpoints are ready and the initial capability
+  # scan completes.
+  enabled: false
+  # Command to launch the agent (list form).
+  # Tokenised as: first element = executable, rest = arguments.
+  command: "python -m src.main"
+  # Working directory for the agent process (relative to server root).
+  working-directory: "plugins/mcp-ai-tooling/agent"
+  # Extra seconds to wait after the capability scan before starting.
+  startup-delay-ticks: 20
+  # Graceful shutdown timeout (seconds) before force-killing the process.
+  shutdown-timeout-seconds: 10
+
 persistence:
   # All state is kept in-memory and flushed to disk on shutdown.
   # Set type: memory (the only supported mode).

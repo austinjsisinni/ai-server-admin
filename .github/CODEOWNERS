@@ -1,0 +1,15 @@
+# Default owners for everything
+* @YOUR_USERNAME
+
+# Java plugin
+mcp-ai-tooling/ @YOUR_USERNAME
+
+# Python agent
+agent/ @YOUR_USERNAME
+
+# Documentation
+docs/ @YOUR_USERNAME
+*.md @YOUR_USERNAME
+
+# CI & GitHub config
+.github/ @YOUR_USERNAME

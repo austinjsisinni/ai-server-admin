@@ -1,0 +1,92 @@
+# AI Server Admin configuration
+
+# ── Connection to mcp-ai-tooling ──
+mcp:
+  base_url: "http://127.0.0.1:8190"
+  token: "CHANGE_ME_YOUR_AGENT_TOKEN"
+  timeout_seconds: 10
+  retry_attempts: 3
+  retry_backoff_base: 2.0          # exponential backoff: 2^attempt seconds
+
+# ── LLM Configuration ──
+llm:
+  provider: "anthropic"             # anthropic | openai | local
+  model: "claude-sonnet-4-20250514"
+  api_key: "CHANGE_ME"
+  max_tokens: 1024
+  temperature: 0.3                  # low temp for consistent decisions
+  timeout_seconds: 30
+  fallback_provider: null           # optional secondary LLM
+
+# ── Agent Identity ──
+agent:
+  name: "ServerAdmin"               # display name in chat
+  server_name: "My Minecraft Server"
+
+# ── Loop Intervals ──
+loops:
+  observe_interval_seconds: 5
+  recovery_interval_seconds: 10
+  admin_interval_seconds: 30
+  memory_flush_interval_seconds: 60
+  watchdog_interval_seconds: 5
+
+# ── SSE Event Subscriptions ──
+sse:
+  event_types:
+    - "PlayerJoinEvent"
+    - "PlayerQuitEvent"
+    - "PlayerChatEvent"
+    - "BlockBreakEvent"
+    - "BlockPlaceEvent"
+    - "EntityDeathEvent"
+    - "EntitySpawnEvent"
+    - "WeatherChangeEvent"
+  reconnect_delay_seconds: 5
+  max_reconnect_delay_seconds: 60
+
+# ── Memory ──
+memory:
+  state_dir: "./data"                   # directory for JSON state files
+  flush_interval_seconds: 60            # how often to write state to disk
+  hot_event_window_seconds: 60
+  hot_event_max_count: 500
+  hot_chat_window_seconds: 300
+  hot_chat_max_count: 200
+  max_warnings_in_memory: 10000         # prune oldest beyond this
+  max_actions_in_memory: 50000          # prune oldest beyond this
+  max_recovery_events_in_memory: 5000   # prune oldest beyond this
+
+# ── Server expectations (for crash recovery) ──
+expected:
+  plugins:
+    - "mcp-ai-tooling"
+  worlds:
+    - "world"
+    - "world_nether"
+    - "world_the_end"
+  min_tps: 18.0
+
+# ── Watchdog ──
+watchdog:
+  api_down_safe_mode_seconds: 60
+  llm_down_safe_mode_seconds: 120
+  max_memory_mb: 512
+  loop_timeout_multiplier: 3        # heartbeat timeout = interval * this
+
+# ── Logging ──
+logging:
+  log_file: "./logs/agent.log"
+  root_level: "INFO"               # DEBUG, INFO, WARNING, ERROR
+  max_bytes: 10485760              # 10 MB per log file
+  backup_count: 5                  # Keep 5 rotated files
+  dev_mode: false                  # true = colorized console, false = JSON lines
+
+# ── Notifications (optional) ──
+notifications:
+  discord_webhook_url: null         # Set to Discord webhook URL to enable
+  alert_on:
+    - "human_referral"
+    - "safe_mode_activated"
+    - "tps_critical"
+    - "agent_crash"

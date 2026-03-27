@@ -1,0 +1,12 @@
+{
+	"folders": [
+		{
+			"path": "."
+		}
+	],
+	"settings": {
+		"java.compile.nullAnalysis.mode": "automatic",
+		"chat.agent.maxRequests": 100,
+		"java.configuration.updateBuildConfiguration": "interactive"
+	}
+}

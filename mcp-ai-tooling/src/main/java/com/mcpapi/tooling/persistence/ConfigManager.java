@@ -1,9 +1,9 @@
 package com.mcpapi.tooling.persistence;
 
+import java.util.logging.Logger;
+
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
-
-import java.util.logging.Logger;
 
 /**
  * Manages loading, saving, and accessing the plugin configuration.
@@ -115,5 +115,27 @@ public class ConfigManager {
 
     public int getScannerPriority(String scannerName, int defaultPriority) {
         return config.getInt("discovery.scanners." + scannerName + ".priority", defaultPriority);
+    }
+
+    // ── Agent service ──────────────────────────────────────────────────
+
+    public boolean isAgentServiceEnabled() {
+        return config.getBoolean("agent-service.enabled", false);
+    }
+
+    public String getAgentServiceCommand() {
+        return config.getString("agent-service.command", "python -m src.main");
+    }
+
+    public String getAgentServiceWorkingDirectory() {
+        return config.getString("agent-service.working-directory", "plugins/mcp-ai-tooling/agent");
+    }
+
+    public long getAgentServiceStartupDelayTicks() {
+        return config.getLong("agent-service.startup-delay-ticks", 20L);
+    }
+
+    public int getAgentServiceShutdownTimeoutSeconds() {
+        return config.getInt("agent-service.shutdown-timeout-seconds", 10);
     }
 }

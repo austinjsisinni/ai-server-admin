@@ -1,6 +1,16 @@
 package com.mcpapi.tooling;
 
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+import java.util.logging.Logger;
+
+import org.bukkit.plugin.ServicePriority;
+import org.bukkit.plugin.java.JavaPlugin;
+
 import com.mcpapi.tooling.adapter.AdapterManager;
+import com.mcpapi.tooling.agent.AgentServiceLauncher;
 import com.mcpapi.tooling.api.McpToolingAPI;
 import com.mcpapi.tooling.api.capability.Capability;
 import com.mcpapi.tooling.api.capability.CapabilityCatalog;
@@ -32,14 +42,6 @@ import com.mcpapi.tooling.transport.TransportManager;
 import com.mcpapi.tooling.transport.inprocess.InProcessTransport;
 import com.mcpapi.tooling.transport.sse.SseSessionManager;
 import com.mcpapi.tooling.util.MainThreadDispatcher;
-import org.bukkit.plugin.ServicePriority;
-import org.bukkit.plugin.java.JavaPlugin;
-
-import java.time.Duration;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.function.Consumer;
-import java.util.logging.Logger;
 
 /**
  * Main entry point for mcp-ai-tooling.
@@ -67,6 +69,9 @@ public class McpAiToolingPlugin extends JavaPlugin {
     private SseSessionManager sseSessionManager;
     private TransportManager transportManager;
     private InProcessTransport inProcessTransport;
+
+    // Agent service
+    private AgentServiceLauncher agentServiceLauncher;
 
     @Override
     public void onEnable() {
@@ -185,12 +190,29 @@ public class McpAiToolingPlugin extends JavaPlugin {
                     McpToolingAPI.class, apiImpl, this, ServicePriority.Normal
             );
 
-            // 20. Trigger initial full scan after a short delay so the server
+            // 20. Agent service launcher (created now, started after scan)
+            agentServiceLauncher = new AgentServiceLauncher(
+                    configManager, log,
+                    getServer().getWorldContainer()
+            );
+
+            // 21. Trigger initial full scan after a short delay so the server
             //     has finished registering all Bukkit/Paper/vanilla commands.
+            //     Once the scan completes, start the agent service so it can
+            //     discover the full capability catalog on its first connect.
             getServer().getScheduler().runTaskLater(this, () ->
-                discoveryEngine.fullScan().thenAccept(count ->
-                    log.info("[mcp-ai-tooling] Initial scan complete: " + count + " capabilities")
-                ), 20L);  // 20 ticks = 1 second
+                discoveryEngine.fullScan().thenAccept(count -> {
+                    log.info("[mcp-ai-tooling] Initial scan complete: " + count + " capabilities");
+
+                    // 22. Start the agent service after endpoints + catalog are ready.
+                    long extraDelay = configManager.getAgentServiceStartupDelayTicks();
+                    if (extraDelay > 0) {
+                        getServer().getScheduler().runTaskLater(this,
+                                () -> agentServiceLauncher.start(), extraDelay);
+                    } else {
+                        agentServiceLauncher.start();
+                    }
+                }), 20L);  // 20 ticks = 1 second
 
             log.info("=== mcp-ai-tooling enabled on port " + configManager.getRestPort() + " ===");
 
@@ -205,6 +227,12 @@ public class McpAiToolingPlugin extends JavaPlugin {
     public void onDisable() {
         Logger log = getLogger();
         log.info("=== mcp-ai-tooling disabling ===");
+
+        // 0. Stop agent service first so it sees the transport going away
+        if (agentServiceLauncher != null) {
+            try { agentServiceLauncher.stop(); } catch (Exception e) {
+                log.warning("[mcp-ai-tooling] Agent service stop error: " + e.getMessage()); }
+        }
 
         // 1. Stop HTTP transport first to reject new requests
         if (transportManager != null) {

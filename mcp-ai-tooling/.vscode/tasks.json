@@ -1,0 +1,60 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Maven: Download Dependencies",
+            "type": "shell",
+            "command": "${workspaceFolder}\\mvnw.cmd",
+            "args": [
+                "dependency:resolve",
+                "-Dsources",
+                "-Dclassifier=javadoc",
+                "-DJAVA_HOME=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.8.9-hotspot"
+            ],
+            "group": "build",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "Maven: Build (skip tests)",
+            "type": "shell",
+            "command": "${workspaceFolder}\\mvnw.cmd",
+            "args": [
+                "clean",
+                "package",
+                "-DskipTests",
+                "-DJAVA_HOME=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.8.9-hotspot"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": "$msCompile"
+        },
+        {
+            "label": "Maven: Test",
+            "type": "shell",
+            "command": "${workspaceFolder}\\mvnw.cmd",
+            "args": [
+                "test",
+                "-DJAVA_HOME=C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.8.9-hotspot"
+            ],
+            "group": {
+                "kind": "test",
+                "isDefault": true
+            },
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": "$msCompile"
+        }
+    ]
+}

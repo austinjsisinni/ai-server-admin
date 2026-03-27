@@ -1,0 +1,77 @@
+{
+    // ─── Java Language Server ───────────────────────────────────────────────────
+    // Point to the JDK 21 install so the language server uses it for compilation
+    "java.jdt.ls.java.home": "C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.8.9-hotspot",
+
+    // Source / target compatibility
+    "java.configuration.runtimes": [
+        {
+            "name": "JavaSE-21",
+            "path": "C:\\Program Files\\Eclipse Adoptium\\jdk-21.0.8.9-hotspot",
+            "default": true
+        }
+    ],
+
+    // ─── Maven ──────────────────────────────────────────────────────────────────
+    // Use the Maven wrapper (mvnw.cmd) that lives in the project root
+    "maven.executable.path": "${workspaceFolder}\\mvnw.cmd",
+    "maven.executable.preferMavenWrapper": true,
+    // Always download sources + javadocs so hover/go-to-definition works fully
+    "maven.terminal.useJavaHome": true,
+
+    // ─── Dependency management ──────────────────────────────────────────────────
+    // Download sources and javadocs automatically for all dependencies
+    "java.maven.downloadSources": true,
+
+    // Null-analysis reduces false positives on unresolved types
+    "java.compile.nullAnalysis.mode": "automatic",
+
+    // ─── Editor Quality of Life ─────────────────────────────────────────────────
+    // Show parameter names inline (useful for long constructor calls)
+    "editor.inlayHints.enabled": "on",
+    "java.inlayHints.parameterNames.enabled": "literals",
+
+    // Auto-import on paste / completion
+    "java.completion.importOrder": [
+        "com.mcpapi",
+        "org.bukkit",
+        "io.javalin",
+        "com.google",
+        "java",
+        ""
+    ],
+
+    // Formatter: 4-space indent, 120 char line limit
+    "[java]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true,
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "redhat.java"
+    },
+
+    // ─── Test runner ────────────────────────────────────────────────────────────
+    "java.test.config": {
+        "name": "mcp-ai-tooling tests",
+        "workingDirectory": "${workspaceFolder}"
+    },
+
+    // ─── Suppress known false-positive problems ──────────────────────────────────
+    // The "provided" scope jars (Paper, Javalin, Gson) only resolve after
+    // `mvn dependency:resolve` has been run. Until then these are expected.
+    "java.silentNotification": false,
+
+    // ─── File associations ───────────────────────────────────────────────────────
+    "files.associations": {
+        "plugin.yml": "yaml",
+        "config.yml": "yaml"
+    },
+
+    // Exclude build output from the explorer
+    "files.exclude": {
+        "**/target/**": true,
+        "**/.classpath": true,
+        "**/.project": true,
+        "**/.settings": true,
+        "**/.factorypath": true
+    }
+}

@@ -1,0 +1,88 @@
+# rules.yml — These rules CANNOT be overridden by the LLM.
+# The policy engine checks these before and after every LLM decision.
+
+# ── Actions the AI may NEVER take ──
+forbidden_actions:
+  - op_player          # Never /op anyone
+  - deop_player        # Never /deop anyone
+  - stop_server        # Never /stop
+  - ban_ip             # IP bans are human-only
+  - whitelist_remove   # Only humans remove from whitelist
+  - change_gamemode_creative  # Don't give creative mode
+
+# ── Command blacklist (supplement to plugin's blacklist) ──
+forbidden_commands:
+  - "op"
+  - "deop"
+  - "stop"
+  - "restart"
+  - "ban-ip"
+  - "pardon-ip"
+  - "whitelist remove"
+  - "gamemode creative"
+  - "give.*command_block"
+  - "give.*barrier"
+
+# ── Rate limits (agent-side) ──
+rate_limits:
+  global_max_actions_per_minute: 15
+  per_type:
+    kick_player: 3         # max 3 kicks per minute
+    warn_player: 10        # max 10 warnings per minute
+    ban_player: 1          # max 1 ban per minute
+    mute_player: 5         # max 5 mutes per minute
+    execute_command: 10    # max 10 commands per minute
+    mutate_blocks: 2       # max 2 block mutations per minute
+    broadcast_message: 5   # max 5 broadcasts per minute
+    schedule_task: 5       # max 5 task schedules per minute
+    invoke_adapter: 5      # max 5 adapter invocations per minute
+
+# ── Cooldowns ──
+cooldowns:
+  kick_same_player: 300    # 5 minutes before kicking same player again
+  warn_same_player: 60     # 1 minute between warnings to same player
+  ban_same_player: 3600    # 1 hour (shouldn't happen, but safety)
+  mute_same_player: 300    # 5 minutes before muting same player again
+  broadcast_same_message: 120  # 2 minutes between identical broadcasts
+
+# ── Escalation requirements ──
+escalation:
+  min_warnings_before_mute: 1
+  min_warnings_before_kick: 2
+  min_warnings_before_ban: 3
+  ban_requires_confirmation: true  # LLM must explicitly confirm
+  ban_max_duration_hours: 24       # AI can only temp-ban, not perma-ban
+  mute_warning_lookback_days: 1
+  kick_warning_lookback_days: 1
+  ban_warning_lookback_days: 7
+
+# ── Moderation thresholds ──
+moderation:
+  chat_llm_confidence_threshold: 0.7   # Below this, default to WARN (not KICK)
+  grief_auto_threshold: 50.0            # Above this, code auto-handles
+  grief_llm_threshold: 25.0             # Above this, ask LLM
+  max_chat_warnings_before_mute: 3
+  mute_duration_minutes: 5
+
+# ── Recovery thresholds ──
+recovery:
+  tps_degraded: 18.0
+  tps_stressed: 15.0
+  tps_critical: 10.0
+  max_entities_per_world: 5000
+  max_loaded_chunks: 10000
+  entity_overflow_escalation_seconds: 60
+  tps_stressed_escalation_seconds: 60
+
+# ── Protected players (never kick/ban these) ──
+protected_players: []
+  # Add UUIDs (preferred) or player names here.
+  # Ops are auto-protected at runtime.
+
+# ── Safe mode triggers ──
+# The agent enters safe mode automatically if:
+safe_mode_triggers:
+  - tps_critical_for_30s
+  - agent_loop_crash_5x
+  - api_unreachable_60s
+  - llm_unreachable_120s

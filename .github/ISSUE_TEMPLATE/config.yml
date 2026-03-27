@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & Discussions
+    url: https://github.com/YOUR_USERNAME/ai-server-admin/discussions
+    about: Ask questions and participate in discussions.
+  - name: Security Vulnerabilities
+    url: https://github.com/YOUR_USERNAME/ai-server-admin/security/advisories/new
+    about: Report security vulnerabilities privately. Do NOT open a public issue.
