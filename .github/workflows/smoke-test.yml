@@ -31,7 +31,7 @@ jobs:
     steps:
       # ── 1. Checkout ─────────────────────────────────────────────────────────
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       # ── 2. Java 21 ──────────────────────────────────────────────────────────
       - name: Set up Java 21 (Temurin)
