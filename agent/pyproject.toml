@@ -41,7 +41,7 @@ dev = [
     "pytest-timeout>=2.2",
     "respx>=0.21",
     "pytest-snapshot>=0.9",
-    "coverage>=7.4",
+    "coverage>=7.13.5",
 ]
 
 [project.scripts]
